@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Dry run: what each plugin repo's description, homepage and topics should become.
+"""Set each plugin repo's description, homepage and topics from the manifest.
 
-Read-only. Prints, per repo, the changes and the gh commands that would apply them.
-Usage: python3 tools/repo_metadata.py [--owner ko-toolbox] [--src ../koreader-plugins]
+Dry run by default: prints, per repo, the gh commands. --apply runs them.
+Usage: python3 tools/repo_metadata.py [--owner ko-toolbox] [--src ../koreader-plugins] [--apply]
 
 Why: KOReader's plugin browsers (Plugin Manager's Discover, appstore.koplugin) and GitHub
 search look for the `koreader-plugin` topic, which none of these repos carried on 2026-12-14.
@@ -10,6 +10,7 @@ search look for the `koreader-plugin` topic, which none of these repos carried o
 
 import argparse
 import json
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -33,6 +34,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--owner", default="ko-toolbox")
     ap.add_argument("--src", default=str(Path(__file__).resolve().parents[2] / "koreader-plugins"))
+    ap.add_argument("--apply", action="store_true", help="run the commands instead of printing them")
     args = ap.parse_args()
 
     manifest = json.loads((Path(args.src) / "manifest.json").read_text(encoding="utf-8"))
@@ -42,7 +44,7 @@ def main() -> None:
         check=True, capture_output=True, text=True).stdout
     repos = {r["name"]: r for r in json.loads(raw)}
 
-    changed = missing = 0
+    changed = missing = failed = 0
     for p in sorted(manifest["plugins"], key=lambda x: x["dir"]):
         name = p["dir"]
         r = repos.get(name)
@@ -58,18 +60,25 @@ def main() -> None:
         home = f"{SITE}/#{p['id']}"
         cmds = []
         if (r.get("description") or "") != desc or (r.get("homepageUrl") or "") != home:
-            cmds.append(f"gh repo edit {args.owner}/{name} --description {json.dumps(desc, ensure_ascii=False)} "
-                        f"--homepage {home}")
+            cmds.append(["gh", "repo", "edit", f"{args.owner}/{name}", "--description", desc, "--homepage", home])
         add = [t for t in topics if t not in current]
         if add:
-            cmds.append(f"gh repo edit {args.owner}/{name} " + " ".join(f"--add-topic {t}" for t in add))
+            cmds.append(["gh", "repo", "edit", f"{args.owner}/{name}"] + [a for t in add for a in ("--add-topic", t)])
         if cmds:
             changed += 1
             note = "  # archived: edits need unarchiving" if r.get("isArchived") else ""
             print(f"# {name}{note}")
             for c in cmds:
-                print(c)
-    print(f"# {changed} repo(s) to update, {missing} missing under {args.owner}")
+                if args.apply:
+                    res = subprocess.run(c, capture_output=True, text=True)
+                    if res.returncode != 0:
+                        failed += 1
+                        print(f"FAILED: {shlex.join(c)}: {res.stderr.strip()}")
+                else:
+                    print(shlex.join(c))
+    print(f"# {changed} repo(s) {'updated' if args.apply else 'to update'}, {missing} missing under {args.owner}, "
+          f"{failed} failed command(s)")
+    raise SystemExit(1 if failed else 0)
 
 
 if __name__ == "__main__":

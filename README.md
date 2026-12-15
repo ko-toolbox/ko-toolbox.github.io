@@ -24,25 +24,22 @@ Download links point to each plugin's latest release in `ko-toolbox/<plugin>`.
 
 ## Visibility checklist
 
-Status on 2026-12-14: none done.
+Done on 2026-12-15:
 
-On GitHub (by hand, organisation settings):
+- [x] Organisation name, description and URL (`gh api -X PATCH orgs/ko-toolbox`).
+- [x] Organisation profile README: repo `ko-toolbox/.github`, `profile/README.md`.
+- [x] This site, served by GitHub Pages from `main` / root.
+- [x] Description, homepage (`#<id>` anchor) and topics on the 128 plugin repos:
+      `python3 tools/repo_metadata.py` (dry run), `--apply` to write. The `koreader-plugin`
+      topic is what KOReader's plugin browsers search for. GitHub search leaves out forks, so
+      `checkers.koplugin` does not show up there.
 
-- [ ] Profile picture: `brand/avatar.png`.
-- [ ] Display name `ko-toolbox`, description "Games and tools for KOReader e-readers",
-      URL `https://ko-toolbox.github.io`.
-- [ ] Organisation profile README: push `../ko-toolbox-dotgithub` as `ko-toolbox/.github`
-      (`profile/README.md`).
+By hand (no API):
+
+- [ ] Profile picture: `brand/avatar.png` (Settings → Profile).
 - [ ] Pin 6 repos: `pluginmanager.koplugin`, `koreader-plugins`, `dashboard.koplugin`,
       `sudoku.koplugin`, `chess.koplugin`, `bookdrop.koplugin`.
 - [ ] Social preview of `koreader-plugins` (Settings → Social preview): `assets/og-en.png`.
-
-Publishing (each needs its own GO):
-
-- [ ] Create `ko-toolbox/ko-toolbox.github.io` (public), push, Pages from `main` / root.
-- [ ] Repo descriptions, homepage (`#<id>` anchor) and topics on the 128 plugin repos:
-      `python3 tools/repo_metadata.py` (dry run). The `koreader-plugin` topic is what KOReader's
-      plugin browsers search for.
 - [ ] Google Search Console: add the property, submit `sitemap.xml`.
 
 Outside GitHub (drafts to write, each post needs its own GO):
