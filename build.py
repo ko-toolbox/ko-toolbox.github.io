@@ -69,7 +69,7 @@ T = {
         "switch_href": "/fr/",
         "eyebrow": "Plugins for KOReader",
         "h1": "{games} games and {tools} tools for your e‑reader",
-        "lede": "Free, open-source plugins designed for e-ink: logic puzzles, sudoku, word games, "
+        "lede": "Free, open-source plugins for KOReader, designed for e-ink: logic puzzles, sudoku, word games, "
                 "board games for one or two readers, and small tools for everyday reading.",
         "cta_primary": "Get the Plugin Manager",
         "cta_secondary": "Browse the catalogue",
@@ -133,7 +133,7 @@ T = {
         "switch_href": "/",
         "eyebrow": "Plugins pour KOReader",
         "h1": "{games} jeux et {tools} outils pour votre liseuse",
-        "lede": "Des plugins gratuits et libres, pensés pour l'encre électronique : casse-têtes logiques, "
+        "lede": "Des plugins gratuits et libres pour KOReader, pensés pour l'encre électronique : casse-têtes logiques, "
                 "sudoku, jeux de mots, jeux de plateau à une ou deux liseuses, et petits outils pour la lecture de tous les jours.",
         "cta_primary": "Installer le Plugin Manager",
         "cta_secondary": "Parcourir le catalogue",
@@ -334,7 +334,6 @@ def page(lang: str, manifest: dict, cats: dict, screens: list[tuple[str, str]]) 
 <section class="hero">
   <div class="wrap hero-in">
     <div class="hero-text">
-      <p class="eyebrow">{esc(t["eyebrow"])}</p>
       <h1>{esc(t["h1"].format(games=games, tools=tools))}</h1>
       <p class="lede">{esc(t["lede"])}</p>
       <p class="ctas">
