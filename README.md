@@ -10,8 +10,12 @@ python3 build.py [../koreader-plugins]   # index.html, fr/index.html, sitemap.xm
 python3 brand/make_og.py                 # assets/og-en.png, assets/og-fr.png (needs rsvg-convert)
 ```
 
-`build.py` needs only Python 3; screenshots are converted to WebP when ImageMagick is present.
-Rebuild after each catalogue release. Generated files are committed: GitHub Pages serves the
+`build.py` needs Python 3 and ImageMagick (`magick`). Rebuild after each catalogue release.
+
+Screenshots come from each plugin's `images/<name>.png` (English) and `<name>_fr.png`
+(French). To regenerate them all, in `koreader-plugins`:
+`scripts/dev/render_screenshots.sh` (preview), then `--write` (see `scripts/dev/README.md`).
+The French page also uses each plugin's French name, read from its `i18n_fr.lua`. Generated files are committed: GitHub Pages serves the
 repo root of `main` as is (`.nojekyll`).
 
 Download links point to each plugin's latest release in `ko-toolbox/<plugin>`.

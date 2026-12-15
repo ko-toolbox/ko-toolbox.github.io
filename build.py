@@ -4,15 +4,17 @@
 Usage: python3 build.py [path/to/koreader-plugins]
 Default source: ../koreader-plugins (manifest.json, categories.json, images/).
 Writes index.html, fr/index.html, sitemap.xml, robots.txt and assets/screens/ here.
-Screenshots are converted with ImageMagick (`magick`) when it is available.
+Screenshots come from each plugin's images/ and are converted to WebP with ImageMagick (`magick`).
 """
 
 from __future__ import annotations
 
 import html
 import json
+import re
 import shutil
 import subprocess
+import unicodedata
 import sys
 from datetime import date
 from pathlib import Path
@@ -25,23 +27,11 @@ ORG = "ko-toolbox"
 INDEX_REPO = "ko-toolbox/koreader-plugins"
 INDEX_BRANCH = "master"
 
-# Plugin id -> screenshot file in koreader-plugins/images/.
-SCREENS = {
-    "sudokukiller": "killer-sudoku.png",
-    "chess": "chess.png",
-    "bridges": "bridges.png",
-    "anagram": "anagram.png",
-    "galaxies": "galaxies.png",
-    "2048": "2048.png",
-    "boggle": "boggle.png",
-    "futoshiki": "futoshiki.png",
-    "cave": "cave.png",
-    "arrowsudoku": "arrow-sudoku.png",
-    "binairo": "binairo.png",
-    "fillomino": "fillomino.png",
-    "fifteen": "fifteen-puzzle.png",
-    "betweenlines": "between-lines-sudoku.png",
-}
+# Plugins shown in the screenshot strip, in this order. Every plugin also gets a
+# thumbnail in the catalogue, from its own README screenshot: <dir>/images/<name>.png
+# (English) and <name>_fr.png (French, English when missing).
+GALLERY = ["mahjong", "havannah", "codewords", "netwalk", "farkle", "sudokukiller", "whoami",
+           "defuser", "chinesecheckers", "mosaic", "spellingbee", "sokoban", "liarsdice", "ygame"]
 
 CATEGORY_FR = {
     "logic": "Casse-têtes logiques",
@@ -90,7 +80,7 @@ T = {
              "Games run offline. No account, no ads, no tracking."),
         ],
         "shots_h": "On the screen",
-        "shots_note": "Screenshots taken on a Kobo, at the device's real resolution.",
+        "shots_note": "Rendered at a Kobo e-reader's resolution: 1080 × 1440 pixels, 300 dpi.",
         "install_h": "Install",
         "install_steps": [
             ("Download the Plugin Manager",
@@ -154,7 +144,7 @@ T = {
              "Les jeux fonctionnent hors ligne. Pas de compte, pas de publicité, pas de pistage."),
         ],
         "shots_h": "À l'écran",
-        "shots_note": "Captures faites sur une Kobo, à la résolution réelle de l'appareil.",
+        "shots_note": "Rendus à la résolution d'une liseuse Kobo : 1080 × 1440 pixels, 300 dpi.",
         "install_h": "Installation",
         "install_steps": [
             ("Téléchargez le Plugin Manager",
@@ -189,6 +179,12 @@ T = {
 esc = html.escape
 
 
+def fold(text: str) -> str:
+    """Sort key ignoring case and accents (Démineur before Dominosa)."""
+    return "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c)).casefold()
+MAGICK = shutil.which("magick") or sys.exit("ImageMagick (magick) is required")
+
+
 def release_zip(dir_name: str) -> str:
     return f"https://github.com/{ORG}/{dir_name}/releases/latest/download/{dir_name}.zip"
 
@@ -199,30 +195,57 @@ def load():
     return manifest, cats
 
 
-def build_screens() -> list[tuple[str, str]]:
-    out = ROOT / "assets" / "screens"
-    out.mkdir(parents=True, exist_ok=True)
-    magick = shutil.which("magick")
-    done = []
-    for pid, name in SCREENS.items():
-        src = SRC / "images" / name
-        if not src.exists():
-            print(f"WARN: missing screenshot {src}", file=sys.stderr)
+def fr_name(p: dict) -> str:
+    """The plugin's French name, from its own i18n_fr.lua, else game-common's; English if none."""
+    key = re.escape(p["fullname"])
+    pat = re.compile(r'\["' + key + r'"\]\s*=\s*\{[^}]*?\bfr\s*=\s*"((?:[^"\\]|\\.)*)"')
+    for f in (SRC / p["dir"] / "i18n_fr.lua", SRC / "game-common" / "i18n.lua"):
+        if f.exists():
+            m = pat.search(f.read_text(encoding="utf-8"))
+            if m:
+                return m.group(1).replace('\\"', '"')
+    return p["fullname"]
+
+
+def readme_image(dir_name: str) -> str:
+    """Base name of a plugin's README screenshot (first images/*.png it shows)."""
+    readme = SRC / dir_name / "README.md"
+    m = re.search(r"images/([A-Za-z0-9_.-]+)\.png", readme.read_text(encoding="utf-8")) if readme.exists() else None
+    return m.group(1) if m else dir_name.removesuffix(".koplugin")
+
+
+def convert(src: Path, dest: Path, size: str) -> None:
+    if dest.exists() and dest.stat().st_mtime >= src.stat().st_mtime:
+        return
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run([MAGICK, str(src), "-resize", size, "-quality", "80", str(dest)], check=True)
+
+
+def build_screens(manifest: dict) -> dict:
+    """{lang: {id: {"full": url, "thumb": url}}}, WebP made with ImageMagick."""
+    shots = {"en": {}, "fr": {}}
+    for p in manifest["plugins"]:
+        base = readme_image(p["dir"])
+        en = SRC / p["dir"] / "images" / f"{base}.png"
+        if not en.exists():
+            print(f"WARN: no screenshot for {p['id']}", file=sys.stderr)
             continue
-        if magick:
-            dest = out / f"{pid}.webp"
-            if not dest.exists() or dest.stat().st_mtime < src.stat().st_mtime:
-                subprocess.run([magick, str(src), "-resize", "540x720", "-quality", "82", str(dest)], check=True)
-        else:
-            dest = out / f"{pid}.png"
-            shutil.copy2(src, dest)
-        done.append((pid, f"/assets/screens/{dest.name}"))
-    return done
+        fr = SRC / p["dir"] / "images" / f"{base}_fr.png"
+        for lang, src in (("en", en), ("fr", fr if fr.exists() else en)):
+            out = ROOT / "assets" / "screens" / lang
+            convert(src, out / f"{p['id']}.webp", "540x720")
+            convert(src, out / "thumbs" / f"{p['id']}.webp", "180x240")
+            shots[lang][p["id"]] = {"full": f"/assets/screens/{lang}/{p['id']}.webp",
+                                    "thumb": f"/assets/screens/{lang}/thumbs/{p['id']}.webp"}
+    return shots
 
 
-def page(lang: str, manifest: dict, cats: dict, screens: list[tuple[str, str]]) -> str:
+def page(lang: str, manifest: dict, cats: dict, shots: dict) -> str:
     t = T[lang]
-    plugins = sorted(manifest["plugins"], key=lambda p: p["fullname"].casefold())
+    mine = shots[lang]
+    screens = [(pid, mine[pid]["full"]) for pid in GALLERY if pid in mine]
+    name = (lambda p: fr_name(p)) if lang == "fr" else (lambda p: p["fullname"])
+    plugins = sorted(manifest["plugins"], key=lambda p: fold(name(p)))
     by_id = {p["id"]: p for p in plugins}
     n = len(plugins)
     tools = sum(1 for p in plugins if p.get("category") == "tools")
@@ -251,26 +274,30 @@ def page(lang: str, manifest: dict, cats: dict, screens: list[tuple[str, str]]) 
     for p in plugins:
         c = p.get("category", "tools")
         d = desc(p)
-        search = f"{p['fullname']} {p['id']} {d} {label(c)}".casefold()
+        search = f"{name(p)} {p['fullname']} {p['id']} {d} {label(c)}".casefold()
+        th = mine.get(p["id"])
+        thumb = (f'<img class="thumb" src="{th["thumb"]}" width="180" height="240" loading="lazy" alt="">'
+                 if th else '<span class="thumb thumb-none" aria-hidden="true"></span>')
         cards.append(
             f'<li class="card" id="{esc(p["id"])}" data-cat="{c}" data-search="{esc(search)}">'
-            f'<div class="card-head"><h3>{esc(p["fullname"])}</h3>'
+            f'{thumb}<div class="card-body">'
+            f'<div class="card-head"><h3>{esc(name(p))}</h3>'
             f'<span class="ver">{esc(t["version"].format(v=p["version"]))}</span></div>'
             f'<p class="cat">{esc(label(c))}</p>'
             f'<p class="desc">{esc(d)}</p>'
             f'<p class="links"><a class="dl" href="{release_zip(p["dir"])}">{esc(t["download"])}</a>'
             f'<a href="https://github.com/{ORG}/{esc(p["dir"])}">{esc(t["source"])}</a></p>'
-            f'</li>')
+            f'</div></li>')
 
-    shots = []
+    strip = []
     for pid, src in screens:
         p = by_id.get(pid)
         if not p:
             continue
-        shots.append(
+        strip.append(
             f'<figure class="shot"><a href="#{esc(pid)}" class="device">'
-            f'<img src="{src}" width="540" height="720" loading="lazy" alt="{esc(p["fullname"])}"></a>'
-            f'<figcaption>{esc(p["fullname"])}</figcaption></figure>')
+            f'<img src="{src}" width="540" height="720" loading="lazy" alt="{esc(name(p))}"></a>'
+            f'<figcaption>{esc(name(p))}</figcaption></figure>')
 
     why = "".join(f"<li><h3>{esc(h)}</h3><p>{esc(b)}</p></li>" for h, b in t["why"])
     steps = "".join(f"<li><h3>{esc(h)}</h3><p>{b.format(pm=pm, full=full)}</p></li>" for h, b in t["install_steps"])
@@ -367,7 +394,7 @@ def page(lang: str, manifest: dict, cats: dict, screens: list[tuple[str, str]]) 
     <h2 id="shots-h">{esc(t["shots_h"])}</h2>
     <p class="note">{esc(t["shots_note"])}</p>
   </div>
-  <div class="shot-strip">{"".join(shots)}</div>
+  <div class="shot-strip">{"".join(strip)}</div>
 </section>
 
 <section class="install" id="install" aria-labelledby="install-h">
@@ -412,11 +439,11 @@ def page(lang: str, manifest: dict, cats: dict, screens: list[tuple[str, str]]) 
 
 def main() -> None:
     manifest, cats = load()
-    screens = build_screens()
+    shots = build_screens(manifest)
     for lang in ("en", "fr"):
         out = ROOT / ("index.html" if lang == "en" else "fr/index.html")
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(page(lang, manifest, cats, screens), encoding="utf-8")
+        out.write_text(page(lang, manifest, cats, shots), encoding="utf-8")
     today = manifest.get("updated", date.today().isoformat())
     (ROOT / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -429,7 +456,7 @@ def main() -> None:
         + "</urlset>\n", encoding="utf-8")
     (ROOT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n", encoding="utf-8")
     (ROOT / ".nojekyll").write_text("", encoding="utf-8")
-    print(f"built: {len(manifest['plugins'])} plugins, {len(screens)} screenshots, en + fr")
+    print(f"built: {len(manifest['plugins'])} plugins, {len(shots['en'])} screenshots, en + fr")
 
 
 if __name__ == "__main__":
