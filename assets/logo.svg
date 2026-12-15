@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ko-toolbox">
+  <rect x="10" y="4" width="44" height="56" rx="7" fill="#1d1c1a"/>
+  <rect x="15" y="9" width="34" height="40" rx="2" fill="#f3f0e8"/>
+  <g fill="#1d1c1a">
+    <rect x="18" y="12" width="8" height="8"/>
+    <rect x="37" y="12" width="8" height="8"/>
+    <rect x="28" y="22" width="8" height="8"/>
+    <rect x="18" y="32" width="8" height="8"/>
+  </g>
+  <rect x="37" y="32" width="8" height="8" fill="#9c3a26"/>
+  <g fill="none" stroke="#1d1c1a" stroke-width="1">
+    <rect x="18.5" y="22.5" width="7" height="7"/>
+    <rect x="37.5" y="22.5" width="7" height="7"/>
+    <rect x="28.5" y="12.5" width="7" height="7"/>
+    <rect x="28.5" y="32.5" width="7" height="7"/>
+  </g>
+  <rect x="27" y="53" width="10" height="2.5" rx="1.25" fill="#5a5853"/>
+</svg>
